@@ -1,0 +1,3 @@
+dbae1a51fe877a3a30b9de3d1cd71cb137c08f373a0b6dfda4fd1dc1c8283b2d  WSJTX-3.2.0-260818-AP1-Windows.zip
+b57dab6a943454049744e6387b4b19f47fbe09b1305ca69ad8eb1bccf6dffa54  WSJTX-3.2.0-260818-AP1-source.zip
+4ce927cf91ee8a90a51bd0c537659005bb50f4a88cecc5dac6645281df0d1c98  patches\wsjtx-improved-3.2.0-260818-AP1-full.patch

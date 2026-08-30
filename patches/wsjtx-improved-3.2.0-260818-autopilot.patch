@@ -1,0 +1,173 @@
+diff --git a/Network/MessageClient.cpp b/Network/MessageClient.cpp
+index 268a9bc..193f357 100644
+--- a/Network/MessageClient.cpp
++++ b/Network/MessageClient.cpp
+@@ -407,6 +407,63 @@ void MessageClient::impl::parse_message (QByteArray const& msg)
+             }
+             break;
+ 
++            case NetworkMessage::SetTxDF:
++              {
++                quint32 tx_df {0};
++                in >> tx_df;
++                TRACE_UDP ("SetTxDF id:" << in.id () << "tx df:" << tx_df);
++                if (OK == check_status (in))
++                  {
++                    if (in.id () == id_)
++                      {
++                        Q_EMIT self_->set_tx_df (tx_df);
++                      }
++                    else
++                      {
++                        TRACE_UDP ("ignoring SetTxDF for id:" << in.id ());
++                      }
++                  }
++              }
++              break;
++
++            case NetworkMessage::SetTxPeriod:
++              {
++                bool tx_first {false};
++                in >> tx_first;
++                TRACE_UDP ("SetTxPeriod id:" << in.id () << "tx first:" << tx_first);
++                if (OK == check_status (in))
++                  {
++                    if (in.id () == id_)
++                      {
++                        Q_EMIT self_->set_tx_period (tx_first);
++                      }
++                    else
++                      {
++                        TRACE_UDP ("ignoring SetTxPeriod for id:" << in.id ());
++                      }
++                  }
++              }
++              break;
++
++            case NetworkMessage::SetDialFrequency:
++              {
++                quint64 frequency {0};
++                in >> frequency;
++                TRACE_UDP ("SetDialFrequency id:" << in.id () << "frequency:" << frequency);
++                if (OK == check_status (in))
++                  {
++                    if (in.id () == id_)
++                      {
++                        Q_EMIT self_->set_dial_frequency (frequency);
++                      }
++                    else
++                      {
++                        TRACE_UDP ("ignoring SetDialFrequency for id:" << in.id ());
++                      }
++                  }
++              }
++              break;
++
+             default:
+               // Ignore
+               //
+diff --git a/Network/MessageClient.hpp b/Network/MessageClient.hpp
+index de1c40c..f7a6a48 100644
+--- a/Network/MessageClient.hpp
++++ b/Network/MessageClient.hpp
+@@ -133,6 +133,11 @@ public:
+   // this signal is emitted if the server has sent information about a callsign
+   Q_SIGNAL void annotation_info (QString const& dx_call, bool sort_order_provided, quint32 sort_order);
+ 
++  // FT8-AutoPilot private controls. The target Id has already been verified.
++  Q_SIGNAL void set_tx_df (quint32 tx_df);
++  Q_SIGNAL void set_tx_period (bool tx_first);
++  Q_SIGNAL void set_dial_frequency (Frequency frequency);
++
+   // this signal is emitted when network errors occur or if a host
+   // lookup fails
+   Q_SIGNAL void error (QString const&) const;
+diff --git a/Network/NetworkMessage.hpp b/Network/NetworkMessage.hpp
+index aebedac..51d9070 100644
+--- a/Network/NetworkMessage.hpp
++++ b/Network/NetworkMessage.hpp
+@@ -555,6 +555,27 @@
+  *      Unknown types are ignored; schema number unchanged.
+  */
+ 
++/*
++ * FT8-AutoPilot Private Extensions
++ * --------------------------------
++ *
++ * These inbound message types are private to the WSJT-X Improved PLUS
++ * FT8-AutoPilot build. They are not part of the standard WSJT-X protocol.
++ * They retain the standard message header, including the target Id field.
++ *
++ * SetTxDF           In       18
++ *                         Id (target unique key) utf8
++ *                         Tx DF                  quint32
++ *
++ * SetTxPeriod       In       19
++ *                         Id (target unique key) utf8
++ *                         Tx First               bool
++ *
++ * SetDialFrequency  In       20
++ *                         Id (target unique key) utf8
++ *                         Frequency (Hz)         quint64
++ */
++
+ #include <QDataStream>
+ 
+ #include "pimpl_h.hpp"
+@@ -586,6 +607,9 @@ namespace NetworkMessage
+       Configure,
+       AnnotationInfo,
+       InhibitStatus,            // Out 17 — see protocol comment above
++      SetTxDF,                  // In 18 - FT8-AutoPilot private extension
++      SetTxPeriod,              // In 19 - FT8-AutoPilot private extension
++      SetDialFrequency,         // In 20 - FT8-AutoPilot private extension
+       maximum_message_type_     // ONLY add new message types
+                                 // immediately before here
+     };
+diff --git a/revision_utils.cpp b/revision_utils.cpp
+index 2b71125..764e6bc 100644
+--- a/revision_utils.cpp
++++ b/revision_utils.cpp
+@@ -27,7 +27,7 @@ namespace
+ 
+ QString revision (QString const& scs_rev_string)
+ {
+-  return "260818";
++  return "260818-AP1";
+   QString result;
+   auto revision_from_scs = revision_extract_number (scs_rev_string);
+ 
+diff --git a/widgets/mainwindow.cpp b/widgets/mainwindow.cpp
+index a089e00..e057051 100644
+--- a/widgets/mainwindow.cpp
++++ b/widgets/mainwindow.cpp
+@@ -956,6 +956,29 @@ MainWindow::MainWindow(QDir const& temp_directory, bool multiple,
+   connect (m_messageClient, &MessageClient::highlight_callsign, ui->decodedTextBrowser, &DisplayText::highlight_callsign);
+   connect (m_messageClient, &MessageClient::switch_configuration, m_multi_settings, &MultiSettings::select_configuration);
+   connect (m_messageClient, &MessageClient::configure, this, &MainWindow::remote_configure);
++  connect (m_messageClient, &MessageClient::set_tx_df, [this] (quint32 tx_df) {
++      if (tx_df < 200 || tx_df > 5000)
++        {
++          qDebug () << "Ignoring FT8-AutoPilot Tx DF outside GUI range:" << tx_df;
++          return;
++        }
++      ui->TxFreqSpinBox->setValue (tx_df);
++      statusUpdate ();
++    });
++  connect (m_messageClient, &MessageClient::set_tx_period, [this] (bool tx_first) {
++      ui->txFirstCheckBox->setChecked (tx_first);
++    });
++  connect (m_messageClient, &MessageClient::set_dial_frequency, [this] (Frequency frequency) {
++      if (frequency < 135700u || frequency > 250000000000ULL)
++        {
++          qDebug () << "Ignoring FT8-AutoPilot dial frequency outside supported range:" << frequency;
++          return;
++        }
++      if (!m_transmitting) monitor (true);
++      setRig (frequency);
++      setXIT (ui->TxFreqSpinBox->value ());
++      statusUpdate ();
++    });
+ 
+   // Hook up WSPR band hopping
+   connect (ui->band_hopping_schedule_push_button, &QPushButton::clicked

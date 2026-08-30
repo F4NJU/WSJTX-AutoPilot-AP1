@@ -1,2 +1,22 @@
 # Add any directories, files, or patterns you don't want to be tracked by version control
 ~*
+# Local WSJT-X source/build workspace
+/build/
+/dist/
+/work/
+/src/
+
+/WSJTX-3.2.0-260818-AP1-Windows.zip
+
+/hamlib.patch
+/wsjtx.patch
+
+/AUTHORS
+/BUGS
+/CMakeLists.txt
+/INSTALL
+/NEWS
+/README
+/THANKS
+
+[#]CMakeLists.txt[#]

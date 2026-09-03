@@ -35,11 +35,16 @@ The WSJT-X revision should contain:
 
 ## AP1 UDP extensions
 
-This build adds three private UDP commands used by FT8-AutoPilot:
+This build adds private UDP controls used by FT8-AutoPilot:
 
-- **SetTxDF** — change TX audio frequency
+- **Type 18 retired** — reserved and ignored; never reused
 - **SetTxPeriod** — switch First/Even or Second/Odd TX period
 - **SetDialFrequency** — change the radio dial frequency through WSJT-X
+- **SetTxAudioAttenuation** — set TX audio attenuation in 0.1 dB steps
+- **QueryTxAudioAttenuation** — request the current TX audio attenuation
+
+`TxAudioAttenuationState` reports the current attenuation after a set or query.
+The accepted slider range is `0..450` (0 to -45.0 dB).
 
 The standard WSJT-X UDP protocol remains unchanged otherwise.
 
@@ -57,13 +62,16 @@ AP1 protocol revision:
 
 The repository contains:
 
-- the AP1 protocol patch
-- GCC 16 / OpenMP build compatibility patch
-- complete AP1 patch
+- the current AP1 source patches
+- the GCC 16 / OpenMP build compatibility patch
+- `SHA256SUMS.txt` for the patches and Release source archive
 - `AUTOPILOT_PATCH.md`
 - `BUILD_AP1.md`
 
-The complete modified source used for each binary release is also available in the corresponding GitHub Release.
+The complete modified source is supplied as
+`WSJTX-3.2.0-260818-AP1-source.zip` in the corresponding GitHub Release
+assets. It is deliberately not stored in the Git history; verify its SHA-256
+against `SHA256SUMS.txt` before use.
 
 ## Disclaimer
 

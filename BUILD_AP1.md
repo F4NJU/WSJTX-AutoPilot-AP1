@@ -10,11 +10,16 @@ This document records the build procedure that worked for the custom FT8-AutoPil
 - Custom revision: **260818-AP1**
 - Runtime title: **WSJT-X v3.2.0 260818-AP1 improved PLUS edition**
 - Source archive MD5: `b21eaa014e55b5a09fb6a9a468ce615f`
+- Complete source ZIP: `WSJTX-3.2.0-260818-AP1-source.zip` (GitHub Release asset)
+- Complete source ZIP SHA-256: recorded in `SHA256SUMS.txt`
 - Network schema: **3**
 - Custom UDP message IDs:
-  - `18` — `SetTxDF`
+  - `18` — retired (reserved; never reused)
   - `19` — `SetTxPeriod`
-  - `20` — `SetDialFrequency`
+ - `20` — `SetDialFrequency`
+  - `21` — `SetTxAudioAttenuation`
+  - `22` — `QueryTxAudioAttenuation`
+  - `23` — `TxAudioAttenuationState`
 
 ---
 
@@ -43,10 +48,14 @@ wsjtx-autopilot-patch\
 ├── build\
 ├── dist\
 ├── AUTOPILOT_PATCH.md
-└── BUILD_AP1.md
+├── BUILD_AP1.md
+└── SHA256SUMS.txt
 ```
 
 `src\wsjtx.tgz` must remain untouched.
+`WSJTX-3.2.0-260818-AP1-source.zip` is generated from `work\wsjtx-autopilot`,
+verified before publication, and retained locally for a GitHub Release asset;
+it is intentionally ignored by Git.
 
 ---
 
@@ -268,16 +277,18 @@ The protocol patch modifies only the intended WSJT-X source paths:
 Network/NetworkMessage.hpp
 Network/MessageClient.hpp
 Network/MessageClient.cpp
+UDPExamples/MessageServer.hpp
+UDPExamples/MessageServer.cpp
 widgets/mainwindow.cpp
+tests/CMakeLists.txt
+tests/test_ap1_attenuation_protocol.cpp
 revision_utils.cpp
 ```
 
 Private message types:
 
 ```text
-18 SetTxDF
-   QByteArray Id
-   quint32 TxDF
+18 retired (reserved; ignored)
 
 19 SetTxPeriod
    QByteArray Id
@@ -286,6 +297,17 @@ Private message types:
 20 SetDialFrequency
    QByteArray Id
    quint64 FrequencyHz
+
+21 SetTxAudioAttenuation
+   QByteArray Id
+   quint16 AttenuationTenthsDb (0..450)
+
+22 QueryTxAudioAttenuation
+   QByteArray Id
+
+23 TxAudioAttenuationState
+   QByteArray Id
+   quint16 AttenuationTenthsDb (0..450)
 ```
 
 `Reply` handling remains unchanged.
@@ -537,20 +559,15 @@ The custom build was tested successfully end-to-end.
 Validated:
 
 ```text
-18 SetTxDF          OK
+18 retired          ignored
 19 SetTxPeriod      OK
 20 SetDialFrequency OK
+21 SetTxAudioAttenuation OK
+22 QueryTxAudioAttenuation OK
+23 TxAudioAttenuationState OK
 ```
 
 Expected behavior:
-
-### SetTxDF
-
-```text
-AutoPilot/Test -> SetTxDF(1800)
-WSJT-X Tx DF -> 1800 Hz
-Status.TxDF -> 1800
-```
 
 ### SetTxPeriod
 
@@ -573,6 +590,18 @@ Status.DialFrequency -> requested frequency
 
 No direct Hamlib/CAT bypass is used by the AP1 protocol patch.
 
+### TX audio attenuation
+
+```text
+SetTxAudioAttenuation(125) -> outAttenuation slider -> -12.5 dB
+QueryTxAudioAttenuation()  -> TxAudioAttenuationState(125)
+```
+
+The value is the actual `outAttenuation` slider position in tenths of a dB and
+is accepted only in its live `0..450` range. The update calls `setValue()` on
+the slider, preserving the normal audio/TCI and per-band-memory path; no GUI
+automation is used.
+
 ---
 
 ## 15. Reproducible patch files
@@ -586,14 +615,18 @@ patches\
 └── wsjtx-improved-3.2.0-260818-AP1-full.patch
 ```
 
-Recommended full patch construction:
+Regenerate the complete source diff from a freshly extracted base archive:
 
 ```bash
-cat \
-  patches/wsjtx-improved-3.2.0-260818-autopilot.patch \
-  patches/wsjtx-improved-3.2.0-260818-build-compat-gcc16.patch \
+mkdir -p /tmp/wsjtx-ap1-base
+tar -xzf src/wsjtx.tgz -C /tmp/wsjtx-ap1-base
+diff -ruN /tmp/wsjtx-ap1-base/wsjtx work/wsjtx-autopilot \
   > patches/wsjtx-improved-3.2.0-260818-AP1-full.patch
 ```
+
+Apply only one complete patch to a clean extracted tree. The historical
+`autopilot.patch` currently mirrors the complete AP1 source diff; do not
+concatenate it with `AP1-full.patch`.
 
 ---
 
@@ -616,7 +649,7 @@ sha256sum \
   patches/wsjtx-improved-3.2.0-260818-autopilot.patch \
   patches/wsjtx-improved-3.2.0-260818-build-compat-gcc16.patch \
   patches/wsjtx-improved-3.2.0-260818-AP1-full.patch \
-  WSJTX-3.2.0-260818-AP1-Windows.zip \
+  WSJTX-3.2.0-260818-AP1-source.zip \
   > SHA256SUMS.txt
 ```
 
@@ -636,7 +669,7 @@ AUTOPILOT_PATCH.md
 For immediate reuse without rebuilding, also preserve:
 
 ```text
-WSJTX-3.2.0-260818-AP1-Windows.zip
+WSJTX-3.2.0-260818-AP1-source.zip (GitHub Release asset; not committed to Git)
 SHA256SUMS.txt
 ```
 

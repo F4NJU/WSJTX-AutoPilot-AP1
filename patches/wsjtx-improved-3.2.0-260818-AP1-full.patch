@@ -1,178 +1,6 @@
-diff --git a/Network/MessageClient.cpp b/Network/MessageClient.cpp
-index 268a9bc..193f357 100644
---- a/Network/MessageClient.cpp
-+++ b/Network/MessageClient.cpp
-@@ -407,6 +407,63 @@ void MessageClient::impl::parse_message (QByteArray const& msg)
-             }
-             break;
- 
-+            case NetworkMessage::SetTxDF:
-+              {
-+                quint32 tx_df {0};
-+                in >> tx_df;
-+                TRACE_UDP ("SetTxDF id:" << in.id () << "tx df:" << tx_df);
-+                if (OK == check_status (in))
-+                  {
-+                    if (in.id () == id_)
-+                      {
-+                        Q_EMIT self_->set_tx_df (tx_df);
-+                      }
-+                    else
-+                      {
-+                        TRACE_UDP ("ignoring SetTxDF for id:" << in.id ());
-+                      }
-+                  }
-+              }
-+              break;
-+
-+            case NetworkMessage::SetTxPeriod:
-+              {
-+                bool tx_first {false};
-+                in >> tx_first;
-+                TRACE_UDP ("SetTxPeriod id:" << in.id () << "tx first:" << tx_first);
-+                if (OK == check_status (in))
-+                  {
-+                    if (in.id () == id_)
-+                      {
-+                        Q_EMIT self_->set_tx_period (tx_first);
-+                      }
-+                    else
-+                      {
-+                        TRACE_UDP ("ignoring SetTxPeriod for id:" << in.id ());
-+                      }
-+                  }
-+              }
-+              break;
-+
-+            case NetworkMessage::SetDialFrequency:
-+              {
-+                quint64 frequency {0};
-+                in >> frequency;
-+                TRACE_UDP ("SetDialFrequency id:" << in.id () << "frequency:" << frequency);
-+                if (OK == check_status (in))
-+                  {
-+                    if (in.id () == id_)
-+                      {
-+                        Q_EMIT self_->set_dial_frequency (frequency);
-+                      }
-+                    else
-+                      {
-+                        TRACE_UDP ("ignoring SetDialFrequency for id:" << in.id ());
-+                      }
-+                  }
-+              }
-+              break;
-+
-             default:
-               // Ignore
-               //
-diff --git a/Network/MessageClient.hpp b/Network/MessageClient.hpp
-index de1c40c..f7a6a48 100644
---- a/Network/MessageClient.hpp
-+++ b/Network/MessageClient.hpp
-@@ -133,6 +133,11 @@ public:
-   // this signal is emitted if the server has sent information about a callsign
-   Q_SIGNAL void annotation_info (QString const& dx_call, bool sort_order_provided, quint32 sort_order);
- 
-+  // FT8-AutoPilot private controls. The target Id has already been verified.
-+  Q_SIGNAL void set_tx_df (quint32 tx_df);
-+  Q_SIGNAL void set_tx_period (bool tx_first);
-+  Q_SIGNAL void set_dial_frequency (Frequency frequency);
-+
-   // this signal is emitted when network errors occur or if a host
-   // lookup fails
-   Q_SIGNAL void error (QString const&) const;
-diff --git a/Network/NetworkMessage.hpp b/Network/NetworkMessage.hpp
-index aebedac..51d9070 100644
---- a/Network/NetworkMessage.hpp
-+++ b/Network/NetworkMessage.hpp
-@@ -555,6 +555,27 @@
-  *      Unknown types are ignored; schema number unchanged.
-  */
- 
-+/*
-+ * FT8-AutoPilot Private Extensions
-+ * --------------------------------
-+ *
-+ * These inbound message types are private to the WSJT-X Improved PLUS
-+ * FT8-AutoPilot build. They are not part of the standard WSJT-X protocol.
-+ * They retain the standard message header, including the target Id field.
-+ *
-+ * SetTxDF           In       18
-+ *                         Id (target unique key) utf8
-+ *                         Tx DF                  quint32
-+ *
-+ * SetTxPeriod       In       19
-+ *                         Id (target unique key) utf8
-+ *                         Tx First               bool
-+ *
-+ * SetDialFrequency  In       20
-+ *                         Id (target unique key) utf8
-+ *                         Frequency (Hz)         quint64
-+ */
-+
- #include <QDataStream>
- 
- #include "pimpl_h.hpp"
-@@ -586,6 +607,9 @@ namespace NetworkMessage
-       Configure,
-       AnnotationInfo,
-       InhibitStatus,            // Out 17 — see protocol comment above
-+      SetTxDF,                  // In 18 - FT8-AutoPilot private extension
-+      SetTxPeriod,              // In 19 - FT8-AutoPilot private extension
-+      SetDialFrequency,         // In 20 - FT8-AutoPilot private extension
-       maximum_message_type_     // ONLY add new message types
-                                 // immediately before here
-     };
-diff --git a/revision_utils.cpp b/revision_utils.cpp
-index 2b71125..764e6bc 100644
---- a/revision_utils.cpp
-+++ b/revision_utils.cpp
-@@ -27,7 +27,7 @@ namespace
- 
- QString revision (QString const& scs_rev_string)
- {
--  return "260818";
-+  return "260818-AP1";
-   QString result;
-   auto revision_from_scs = revision_extract_number (scs_rev_string);
- 
-diff --git a/widgets/mainwindow.cpp b/widgets/mainwindow.cpp
-index a089e00..e057051 100644
---- a/widgets/mainwindow.cpp
-+++ b/widgets/mainwindow.cpp
-@@ -956,6 +956,29 @@ MainWindow::MainWindow(QDir const& temp_directory, bool multiple,
-   connect (m_messageClient, &MessageClient::highlight_callsign, ui->decodedTextBrowser, &DisplayText::highlight_callsign);
-   connect (m_messageClient, &MessageClient::switch_configuration, m_multi_settings, &MultiSettings::select_configuration);
-   connect (m_messageClient, &MessageClient::configure, this, &MainWindow::remote_configure);
-+  connect (m_messageClient, &MessageClient::set_tx_df, [this] (quint32 tx_df) {
-+      if (tx_df < 200 || tx_df > 5000)
-+        {
-+          qDebug () << "Ignoring FT8-AutoPilot Tx DF outside GUI range:" << tx_df;
-+          return;
-+        }
-+      ui->TxFreqSpinBox->setValue (tx_df);
-+      statusUpdate ();
-+    });
-+  connect (m_messageClient, &MessageClient::set_tx_period, [this] (bool tx_first) {
-+      ui->txFirstCheckBox->setChecked (tx_first);
-+    });
-+  connect (m_messageClient, &MessageClient::set_dial_frequency, [this] (Frequency frequency) {
-+      if (frequency < 135700u || frequency > 250000000000ULL)
-+        {
-+          qDebug () << "Ignoring FT8-AutoPilot dial frequency outside supported range:" << frequency;
-+          return;
-+        }
-+      if (!m_transmitting) monitor (true);
-+      setRig (frequency);
-+      setXIT (ui->TxFreqSpinBox->value ());
-+      statusUpdate ();
-+    });
- 
-   // Hook up WSPR band hopping
-   connect (ui->band_hopping_schedule_push_button, &QPushButton::clicked
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
+diff -ruN /c/Users/maxim/AppData/Local/Temp/opencode/wsjtx-ap1-base/wsjtx/CMakeLists.txt /c/Users/maxim/Desktop/wsjtx-autopilot-patch/work/wsjtx-autopilot/CMakeLists.txt
+--- /c/Users/maxim/AppData/Local/Temp/opencode/wsjtx-ap1-base/wsjtx/CMakeLists.txt	2026-08-13 10:20:54.000000000 +0200
++++ /c/Users/maxim/Desktop/wsjtx-autopilot-patch/work/wsjtx-autopilot/CMakeLists.txt	2026-08-30 11:47:47.060306200 +0200
 @@ -1,2050 +1,2050 @@
 -cmake_minimum_required (VERSION 3.7.2 FATAL_ERROR)
 -
@@ -4274,9 +4102,268 @@ index a089e00..e057051 100644
 +set (CPACK_PROJECT_CONFIG_FILE "${PROJECT_BINARY_DIR}/CMakeCPackOptions.cmake")
 +
 +include (CPack)
---- a/tests/CMakeLists.txt
-+++ b/tests/CMakeLists.txt
-@@ -1,34 +1,34 @@
+diff -ruN /c/Users/maxim/AppData/Local/Temp/opencode/wsjtx-ap1-base/wsjtx/Network/MessageClient.cpp /c/Users/maxim/Desktop/wsjtx-autopilot-patch/work/wsjtx-autopilot/Network/MessageClient.cpp
+--- /c/Users/maxim/AppData/Local/Temp/opencode/wsjtx-ap1-base/wsjtx/Network/MessageClient.cpp	2026-08-13 10:05:46.000000000 +0200
++++ /c/Users/maxim/Desktop/wsjtx-autopilot-patch/work/wsjtx-autopilot/Network/MessageClient.cpp	2026-09-02 07:27:45.586016000 +0200
+@@ -392,9 +392,9 @@
+               }
+               break;
+ 
+-            case NetworkMessage::AnnotationInfo: {
+-              QByteArray dx_call;
+-              bool sort_order_provided{false};
++            case NetworkMessage::AnnotationInfo: {
++              QByteArray dx_call;
++              bool sort_order_provided{false};
+               quint32 sort_order{std::numeric_limits<quint32>::max()};
+               in >> dx_call >> sort_order_provided >> sort_order;
+               TRACE_UDP ("External Callsign Info:" << dx_call << "sort_order_provided:" << sort_order_provided
+@@ -404,10 +404,84 @@
+                 Q_EMIT
+                   self_->annotation_info(QString::fromUtf8(dx_call), sort_order_provided, sort_order);
+               }
+-            }
+-            break;
+-
+-            default:
++            }
++            break;
++
++            case NetworkMessage::SetTxPeriod:
++              {
++                bool tx_first {false};
++                in >> tx_first;
++                TRACE_UDP ("SetTxPeriod id:" << in.id () << "tx first:" << tx_first);
++                if (OK == check_status (in))
++                  {
++                    if (in.id () == id_)
++                      {
++                        Q_EMIT self_->set_tx_period (tx_first);
++                      }
++                    else
++                      {
++                        TRACE_UDP ("ignoring SetTxPeriod for id:" << in.id ());
++                      }
++                  }
++              }
++              break;
++
++            case NetworkMessage::SetDialFrequency:
++              {
++                quint64 frequency {0};
++                in >> frequency;
++                TRACE_UDP ("SetDialFrequency id:" << in.id () << "frequency:" << frequency);
++                if (OK == check_status (in))
++                  {
++                    if (in.id () == id_)
++                      {
++                        Q_EMIT self_->set_dial_frequency (frequency);
++                      }
++                    else
++                      {
++                        TRACE_UDP ("ignoring SetDialFrequency for id:" << in.id ());
++                      }
++                  }
++              }
++              break;
++
++            case NetworkMessage::SetTxAudioAttenuation:
++              {
++                quint16 attenuation {0};
++                in >> attenuation;
++                TRACE_UDP ("SetTxAudioAttenuation id:" << in.id () << "attenuation:" << attenuation);
++                if (OK == check_status (in))
++                  {
++                    if (in.id () == id_)
++                      {
++                        Q_EMIT self_->set_tx_audio_attenuation (attenuation);
++                      }
++                    else
++                      {
++                        TRACE_UDP ("ignoring SetTxAudioAttenuation for id:" << in.id ());
++                      }
++                  }
++              }
++              break;
++
++            case NetworkMessage::QueryTxAudioAttenuation:
++              {
++                TRACE_UDP ("QueryTxAudioAttenuation id:" << in.id ());
++                if (OK == check_status (in))
++                  {
++                    if (in.id () == id_)
++                      {
++                        Q_EMIT self_->query_tx_audio_attenuation ();
++                      }
++                    else
++                      {
++                        TRACE_UDP ("ignoring QueryTxAudioAttenuation for id:" << in.id ());
++                      }
++                  }
++              }
++              break;
++
++            default:
+               // Ignore
+               //
+               // Note that although server  heartbeat messages are not
+@@ -618,7 +692,7 @@
+     }
+ }
+ 
+-void MessageClient::inhibit_status (quint16 inhibit_port, bool inhibited
++void MessageClient::inhibit_status (quint16 inhibit_port, bool inhibited
+                                     , QString const& source_station
+                                     , quint32 hold_rx, quint32 release_rx
+                                     , quint32 expiries, quint32 invalid)
+@@ -632,8 +706,20 @@
+       TRACE_UDP ("inhibit_port:" << inhibit_port << "inhibited:" << inhibited
+                  << "source:" << source_station);
+       m_->send_message (out, message);
+-    }
+-}
++    }
++}
++
++void MessageClient::tx_audio_attenuation_state (quint16 attenuation)
++{
++  if (m_->server_port_ && !m_->server_.isNull ())
++    {
++      QByteArray message;
++      NetworkMessage::Builder out {&message, NetworkMessage::TxAudioAttenuationState, m_->id_, m_->schema_};
++      out << attenuation;
++      TRACE_UDP ("tx audio attenuation:" << attenuation);
++      m_->send_message (out, message);
++    }
++}
+ 
+ void MessageClient::WSPR_decode (bool is_new, QTime time, qint32 snr, float delta_time, Frequency frequency
+                                  , qint32 drift, QString const& callsign, QString const& grid, qint32 power
+diff -ruN /c/Users/maxim/AppData/Local/Temp/opencode/wsjtx-ap1-base/wsjtx/Network/MessageClient.hpp /c/Users/maxim/Desktop/wsjtx-autopilot-patch/work/wsjtx-autopilot/Network/MessageClient.hpp
+--- /c/Users/maxim/AppData/Local/Temp/opencode/wsjtx-ap1-base/wsjtx/Network/MessageClient.hpp	2026-08-13 10:05:54.000000000 +0200
++++ /c/Users/maxim/Desktop/wsjtx-autopilot-patch/work/wsjtx-autopilot/Network/MessageClient.hpp	2026-09-02 07:27:45.587015200 +0200
+@@ -86,10 +86,11 @@
+   Q_SLOT void logged_ADIF (QByteArray const& ADIF_record);
+ 
+   // TX Inhibit status (NetworkMessage::InhibitStatus) — WSJT-X station telemetry for agents/tools.
+-  Q_SLOT void inhibit_status (quint16 inhibit_port, bool inhibited
+-                              , QString const& source_station
+-                              , quint32 hold_rx, quint32 release_rx
+-                              , quint32 expiries, quint32 invalid);
++  Q_SLOT void inhibit_status (quint16 inhibit_port, bool inhibited
++                               , QString const& source_station
++                               , quint32 hold_rx, quint32 release_rx
++                               , quint32 expiries, quint32 invalid);
++  Q_SLOT void tx_audio_attenuation_state (quint16 attenuation);
+ 
+   // this signal is emitted if the server has requested a decode
+   // window clear action
+@@ -130,10 +131,16 @@
+                            , bool fast_mode, quint32 tr_period, quint32 rx_df, QString const& dx_call
+                            , QString const& dx_grid, bool generate_messages);
+ 
+-  // this signal is emitted if the server has sent information about a callsign
+-  Q_SIGNAL void annotation_info (QString const& dx_call, bool sort_order_provided, quint32 sort_order);
+-
+-  // this signal is emitted when network errors occur or if a host
++  // this signal is emitted if the server has sent information about a callsign
++  Q_SIGNAL void annotation_info (QString const& dx_call, bool sort_order_provided, quint32 sort_order);
++
++  // FT8-AutoPilot private controls. The target Id has already been verified.
++  Q_SIGNAL void set_tx_period (bool tx_first);
++  Q_SIGNAL void set_dial_frequency (Frequency frequency);
++  Q_SIGNAL void set_tx_audio_attenuation (quint16 attenuation);
++  Q_SIGNAL void query_tx_audio_attenuation ();
++
++  // this signal is emitted when network errors occur or if a host
+   // lookup fails
+   Q_SIGNAL void error (QString const&) const;
+ 
+diff -ruN /c/Users/maxim/AppData/Local/Temp/opencode/wsjtx-ap1-base/wsjtx/Network/NetworkMessage.hpp /c/Users/maxim/Desktop/wsjtx-autopilot-patch/work/wsjtx-autopilot/Network/NetworkMessage.hpp
+--- /c/Users/maxim/AppData/Local/Temp/opencode/wsjtx-ap1-base/wsjtx/Network/NetworkMessage.hpp	2026-08-13 10:06:02.000000000 +0200
++++ /c/Users/maxim/Desktop/wsjtx-autopilot-patch/work/wsjtx-autopilot/Network/NetworkMessage.hpp	2026-09-02 07:27:45.585037700 +0200
+@@ -552,8 +552,38 @@
+  *      explicit release hold, hold timeout expiries (incl. after a deadman),
+  *      invalid datagrams (field names hold_rx etc. are historical wire labels).
+  *
+- *      Unknown types are ignored; schema number unchanged.
+- */
++ *      Unknown types are ignored; schema number unchanged.
++ */
++
++/*
++ * FT8-AutoPilot Private Extensions
++ * --------------------------------
++ *
++ * These inbound message types are private to the WSJT-X Improved PLUS
++ * FT8-AutoPilot build. They are not part of the standard WSJT-X protocol.
++ * They retain the standard message header, including the target Id field.
++ *
++ * Type 18 is retired and reserved. It must not be reused.
++ *
++ * SetTxPeriod       In       19
++ *                         Id (target unique key) utf8
++ *                         Tx First               bool
++ *
++ * SetDialFrequency  In       20
++ *                         Id (target unique key) utf8
++ *                         Frequency (Hz)         quint64
++ *
++ * SetTxAudioAttenuation In 21
++ *                         Id (target unique key) utf8
++ *                         Attenuation (0.1 dB)    quint16
++ *
++ * QueryTxAudioAttenuation In 22
++ *                         Id (target unique key) utf8
++ *
++ * TxAudioAttenuationState Out 23
++ *                         Id (unique key)        utf8
++ *                         Attenuation (0.1 dB)    quint16
++ */
+ 
+ #include <QDataStream>
+ 
+@@ -583,10 +613,16 @@
+       LoggedADIF,
+       HighlightCallsign,
+       SwitchConfiguration,
+-      Configure,
+-      AnnotationInfo,
+-      InhibitStatus,            // Out 17 — see protocol comment above
+-      maximum_message_type_     // ONLY add new message types
++      Configure,
++      AnnotationInfo,
++       InhibitStatus,                    // Out 17 — see protocol comment above
++       RetiredTxDF = 18,                 // Reserved; never reuse
++       SetTxPeriod = 19,                 // In - FT8-AutoPilot private extension
++       SetDialFrequency = 20,            // In - FT8-AutoPilot private extension
++       SetTxAudioAttenuation = 21,       // In - FT8-AutoPilot private extension
++       QueryTxAudioAttenuation = 22,     // In - FT8-AutoPilot private extension
++       TxAudioAttenuationState = 23,     // Out - FT8-AutoPilot private extension
++       maximum_message_type_             // ONLY add new message types
+                                 // immediately before here
+     };
+ 
+diff -ruN /c/Users/maxim/AppData/Local/Temp/opencode/wsjtx-ap1-base/wsjtx/revision_utils.cpp /c/Users/maxim/Desktop/wsjtx-autopilot-patch/work/wsjtx-autopilot/revision_utils.cpp
+--- /c/Users/maxim/AppData/Local/Temp/opencode/wsjtx-ap1-base/wsjtx/revision_utils.cpp	2026-08-14 10:42:05.000000000 +0200
++++ /c/Users/maxim/Desktop/wsjtx-autopilot-patch/work/wsjtx-autopilot/revision_utils.cpp	2026-08-29 21:20:27.216309200 +0200
+@@ -25,9 +25,9 @@
+   }
+ }
+ 
+-QString revision (QString const& scs_rev_string)
+-{
+-  return "260818";
++QString revision (QString const& scs_rev_string)
++{
++  return "260818-AP1";
+   QString result;
+   auto revision_from_scs = revision_extract_number (scs_rev_string);
+ 
+diff -ruN /c/Users/maxim/AppData/Local/Temp/opencode/wsjtx-ap1-base/wsjtx/tests/CMakeLists.txt /c/Users/maxim/Desktop/wsjtx-autopilot-patch/work/wsjtx-autopilot/tests/CMakeLists.txt
+--- /c/Users/maxim/AppData/Local/Temp/opencode/wsjtx-ap1-base/wsjtx/tests/CMakeLists.txt	2026-08-13 09:42:09.000000000 +0200
++++ /c/Users/maxim/Desktop/wsjtx-autopilot-patch/work/wsjtx-autopilot/tests/CMakeLists.txt	2026-08-30 16:16:06.537534400 +0200
+@@ -1,34 +1,38 @@
 -find_package (Qt5Test 5 REQUIRED)
 -
 -#
@@ -4345,3 +4432,235 @@ index a089e00..e057051 100644
 +add_executable (test_tx_inhibit_gate test_tx_inhibit_gate.cpp ${CMAKE_SOURCE_DIR}/Logger.cpp)
 +target_link_libraries (test_tx_inhibit_gate wsjt_qt Boost::log_setup Qt5::Test Qt5::Network)
 +add_test (test_tx_inhibit_gate test_tx_inhibit_gate)
++
++add_executable (test_ap1_attenuation_protocol test_ap1_attenuation_protocol.cpp)
++target_link_libraries (test_ap1_attenuation_protocol wsjt_qt Qt5::Test)
++add_test (test_ap1_attenuation_protocol test_ap1_attenuation_protocol)
+diff -ruN /c/Users/maxim/AppData/Local/Temp/opencode/wsjtx-ap1-base/wsjtx/tests/test_ap1_attenuation_protocol.cpp /c/Users/maxim/Desktop/wsjtx-autopilot-patch/work/wsjtx-autopilot/tests/test_ap1_attenuation_protocol.cpp
+--- /c/Users/maxim/AppData/Local/Temp/opencode/wsjtx-ap1-base/wsjtx/tests/test_ap1_attenuation_protocol.cpp	1970-01-01 01:00:00.000000000 +0100
++++ /c/Users/maxim/Desktop/wsjtx-autopilot-patch/work/wsjtx-autopilot/tests/test_ap1_attenuation_protocol.cpp	2026-09-02 07:27:45.590015600 +0200
+@@ -0,0 +1,67 @@
++#include <QtTest>
++
++#include "Network/NetworkMessage.hpp"
++
++class TestAp1AttenuationProtocol : public QObject
++{
++  Q_OBJECT
++
++private slots:
++  void retiredTxDfKeepsFollowingWireIds ()
++  {
++    QCOMPARE (static_cast<quint32> (NetworkMessage::RetiredTxDF), quint32 {18});
++    QCOMPARE (static_cast<quint32> (NetworkMessage::SetTxPeriod), quint32 {19});
++    QCOMPARE (static_cast<quint32> (NetworkMessage::SetDialFrequency), quint32 {20});
++    QCOMPARE (static_cast<quint32> (NetworkMessage::SetTxAudioAttenuation), quint32 {21});
++    QCOMPARE (static_cast<quint32> (NetworkMessage::QueryTxAudioAttenuation), quint32 {22});
++    QCOMPARE (static_cast<quint32> (NetworkMessage::TxAudioAttenuationState), quint32 {23});
++  }
++
++  void setWireFormat ()
++  {
++    QByteArray message;
++    NetworkMessage::Builder out {&message, NetworkMessage::SetTxAudioAttenuation, QStringLiteral ("AP1"), 3};
++    out << quint16 {450};
++
++    QCOMPARE (message.toHex (), QByteArray {"adbccbda00000003000000150000000341503101c2"});
++    NetworkMessage::Reader in {message};
++    quint16 attenuation {0};
++    in >> attenuation;
++    QCOMPARE (static_cast<quint32> (in.type ()), static_cast<quint32> (NetworkMessage::SetTxAudioAttenuation));
++    QCOMPARE (in.id (), QString {"AP1"});
++    QCOMPARE (attenuation, quint16 {450});
++    QCOMPARE (in.status (), QDataStream::Ok);
++  }
++
++  void queryWireFormat ()
++  {
++    QByteArray message;
++    NetworkMessage::Builder out {&message, NetworkMessage::QueryTxAudioAttenuation, QStringLiteral ("AP1"), 3};
++
++    QCOMPARE (message.toHex (), QByteArray {"adbccbda000000030000001600000003415031"});
++    NetworkMessage::Reader in {message};
++    QCOMPARE (static_cast<quint32> (in.type ()), static_cast<quint32> (NetworkMessage::QueryTxAudioAttenuation));
++    QCOMPARE (in.id (), QString {"AP1"});
++    QCOMPARE (in.status (), QDataStream::Ok);
++  }
++
++  void stateWireFormat ()
++  {
++    QByteArray message;
++    NetworkMessage::Builder out {&message, NetworkMessage::TxAudioAttenuationState, QStringLiteral ("AP1"), 3};
++    out << quint16 {0};
++
++    QCOMPARE (message.toHex (), QByteArray {"adbccbda0000000300000017000000034150310000"});
++    NetworkMessage::Reader in {message};
++    quint16 attenuation {1};
++    in >> attenuation;
++    QCOMPARE (static_cast<quint32> (in.type ()), static_cast<quint32> (NetworkMessage::TxAudioAttenuationState));
++    QCOMPARE (in.id (), QString {"AP1"});
++    QCOMPARE (attenuation, quint16 {0});
++    QCOMPARE (in.status (), QDataStream::Ok);
++  }
++};
++
++QTEST_APPLESS_MAIN (TestAp1AttenuationProtocol)
++
++#include "test_ap1_attenuation_protocol.moc"
+diff -ruN /c/Users/maxim/AppData/Local/Temp/opencode/wsjtx-ap1-base/wsjtx/UDPExamples/MessageServer.cpp /c/Users/maxim/Desktop/wsjtx-autopilot-patch/work/wsjtx-autopilot/UDPExamples/MessageServer.cpp
+--- /c/Users/maxim/AppData/Local/Temp/opencode/wsjtx-ap1-base/wsjtx/UDPExamples/MessageServer.cpp	2026-08-06 18:39:39.000000000 +0200
++++ /c/Users/maxim/Desktop/wsjtx-autopilot-patch/work/wsjtx-autopilot/UDPExamples/MessageServer.cpp	2026-08-30 16:16:06.536384100 +0200
+@@ -360,16 +360,27 @@
+               clients_.remove (client_key);
+               break;
+ 
+-            case NetworkMessage::LoggedADIF:
+-              {
++            case NetworkMessage::LoggedADIF:
++              {
+                 QByteArray ADIF;
+                 in >> ADIF;
+                 if (check_status (in) != Fail)
+                   {
+                     Q_EMIT self_->logged_ADIF (client_key, ADIF);
+                   }
+-              }
+-              break;
++              }
++              break;
++
++            case NetworkMessage::TxAudioAttenuationState:
++              {
++                quint16 attenuation {0};
++                in >> attenuation;
++                if (check_status (in) != Fail)
++                  {
++                    Q_EMIT self_->tx_audio_attenuation_state (client_key, attenuation);
++                  }
++              }
++              break;
+ 
+             default:
+               // Ignore
+@@ -586,7 +597,7 @@
+   }
+ }
+ 
+-void MessageServer::configure (ClientKey const& key, QString const& mode, quint32 frequency_tolerance
++void MessageServer::configure (ClientKey const& key, QString const& mode, quint32 frequency_tolerance
+                                , QString const& submode, bool fast_mode, quint32 tr_period, quint32 rx_df
+                                , QString const& dx_call, QString const& dx_grid, bool generate_messages)
+ {
+@@ -598,5 +609,28 @@
+     out << mode.toUtf8 () << frequency_tolerance << submode.toUtf8 () << fast_mode << tr_period << rx_df
+         << dx_call.toUtf8 () << dx_grid.toUtf8 () << generate_messages;
+     m_->send_message (out, message, key.first, (*iter).sender_port_);
+-  }
+-}
++    }
++}
++
++void MessageServer::set_tx_audio_attenuation (ClientKey const& key, quint16 attenuation)
++{
++  auto iter = m_->clients_.find (key);
++  if (iter != std::end (m_->clients_))
++    {
++      QByteArray message;
++      NetworkMessage::Builder out {&message, NetworkMessage::SetTxAudioAttenuation, key.second, (*iter).negotiated_schema_number_};
++      out << attenuation;
++      m_->send_message (out, message, key.first, (*iter).sender_port_);
++    }
++}
++
++void MessageServer::query_tx_audio_attenuation (ClientKey const& key)
++{
++  auto iter = m_->clients_.find (key);
++  if (iter != std::end (m_->clients_))
++    {
++      QByteArray message;
++      NetworkMessage::Builder out {&message, NetworkMessage::QueryTxAudioAttenuation, key.second, (*iter).negotiated_schema_number_};
++      m_->send_message (out, message, key.first, (*iter).sender_port_);
++    }
++}
+diff -ruN /c/Users/maxim/AppData/Local/Temp/opencode/wsjtx-ap1-base/wsjtx/UDPExamples/MessageServer.hpp /c/Users/maxim/Desktop/wsjtx-autopilot-patch/work/wsjtx-autopilot/UDPExamples/MessageServer.hpp
+--- /c/Users/maxim/AppData/Local/Temp/opencode/wsjtx-ap1-base/wsjtx/UDPExamples/MessageServer.hpp	2026-08-06 18:39:39.000000000 +0200
++++ /c/Users/maxim/Desktop/wsjtx-autopilot-patch/work/wsjtx-autopilot/UDPExamples/MessageServer.hpp	2026-08-30 16:16:06.528865800 +0200
+@@ -84,9 +84,13 @@
+   Q_SLOT void switch_configuration (ClientKey const&, QString const& configuration_name);
+ 
+   // ask the client to change configuration
+-  Q_SLOT void configure (ClientKey const&, QString const& mode, quint32 frequency_tolerance
+-                         , QString const& submode, bool fast_mode, quint32 tr_period, quint32 rx_df
+-                         , QString const& dx_call, QString const& dx_grid, bool generate_messages);
++  Q_SLOT void configure (ClientKey const&, QString const& mode, quint32 frequency_tolerance
++                          , QString const& submode, bool fast_mode, quint32 tr_period, quint32 rx_df
++                          , QString const& dx_call, QString const& dx_grid, bool generate_messages);
++
++  // FT8-AutoPilot private TX audio attenuation controls.
++  Q_SLOT void set_tx_audio_attenuation (ClientKey const&, quint16 attenuation);
++  Q_SLOT void query_tx_audio_attenuation (ClientKey const&);
+ 
+   // the following signals are emitted when a client broadcasts the
+   // matching message
+@@ -114,7 +118,8 @@
+                             , QString const& exchange_sent, QString const& exchange_rcvd, QString const& prop_mode
+                             , QString const& satellite, QString const& sat_mode, QString const& freqRx);
+   Q_SIGNAL void decodes_cleared (ClientKey const&);
+-  Q_SIGNAL void logged_ADIF (ClientKey const&, QByteArray const& ADIF);
++  Q_SIGNAL void logged_ADIF (ClientKey const&, QByteArray const& ADIF);
++  Q_SIGNAL void tx_audio_attenuation_state (ClientKey const&, quint16 attenuation);
+ 
+   // this signal is emitted when a network error occurs
+   Q_SIGNAL void error (QString const&) const;
+diff -ruN /c/Users/maxim/AppData/Local/Temp/opencode/wsjtx-ap1-base/wsjtx/widgets/mainwindow.cpp /c/Users/maxim/Desktop/wsjtx-autopilot-patch/work/wsjtx-autopilot/widgets/mainwindow.cpp
+--- /c/Users/maxim/AppData/Local/Temp/opencode/wsjtx-ap1-base/wsjtx/widgets/mainwindow.cpp	2026-08-18 22:10:10.000000000 +0200
++++ /c/Users/maxim/Desktop/wsjtx-autopilot-patch/work/wsjtx-autopilot/widgets/mainwindow.cpp	2026-09-02 07:27:45.589016800 +0200
+@@ -953,11 +953,43 @@
+       QApplication::alert (this);
+     });
+ 
+-  connect (m_messageClient, &MessageClient::highlight_callsign, ui->decodedTextBrowser, &DisplayText::highlight_callsign);
+-  connect (m_messageClient, &MessageClient::switch_configuration, m_multi_settings, &MultiSettings::select_configuration);
+-  connect (m_messageClient, &MessageClient::configure, this, &MainWindow::remote_configure);
+-
+-  // Hook up WSPR band hopping
++  connect (m_messageClient, &MessageClient::highlight_callsign, ui->decodedTextBrowser, &DisplayText::highlight_callsign);
++  connect (m_messageClient, &MessageClient::switch_configuration, m_multi_settings, &MultiSettings::select_configuration);
++  connect (m_messageClient, &MessageClient::configure, this, &MainWindow::remote_configure);
++  connect (m_messageClient, &MessageClient::set_tx_period, [this] (bool tx_first) {
++      ui->txFirstCheckBox->setChecked (tx_first);
++    });
++  connect (m_messageClient, &MessageClient::set_dial_frequency, [this] (Frequency frequency) {
++      if (frequency < 135700u || frequency > 250000000000ULL)
++        {
++          qDebug () << "Ignoring FT8-AutoPilot dial frequency outside supported range:" << frequency;
++          return;
++        }
++      if (!m_transmitting) monitor (true);
++      setRig (frequency);
++      setXIT (ui->TxFreqSpinBox->value ());
++      statusUpdate ();
++    });
++  connect (m_messageClient, &MessageClient::set_tx_audio_attenuation, [this] (quint16 attenuation) {
++      if (m_transmitting)
++        {
++          qDebug () << "Rejecting FT8-AutoPilot TX audio attenuation change during TX:" << attenuation;
++          m_messageClient->tx_audio_attenuation_state (ui->outAttenuation->value ());
++          return;
++        }
++      auto const applied = qBound (ui->outAttenuation->minimum (), static_cast<int> (attenuation), ui->outAttenuation->maximum ());
++      ui->outAttenuation->setValue (applied);
++      m_messageClient->tx_audio_attenuation_state (ui->outAttenuation->value ());
++    });
++  connect (m_messageClient, &MessageClient::query_tx_audio_attenuation, [this] {
++      m_messageClient->tx_audio_attenuation_state (ui->outAttenuation->value ());
++    });
++  connect (ui->outAttenuation, static_cast<void (QSlider::*) (int)> (&QSlider::valueChanged), [this] (int value) {
++      m_messageClient->tx_audio_attenuation_state (static_cast<quint16> (value));
++    });
++  m_messageClient->tx_audio_attenuation_state (static_cast<quint16> (ui->outAttenuation->value ()));
++
++   // Hook up WSPR band hopping
+   connect (ui->band_hopping_schedule_push_button, &QPushButton::clicked
+            , &m_WSPR_band_hopping, &WSPRBandHopping::show_dialog);
+   connect (ui->sbTxPercent, static_cast<void (QSpinBox::*) (int)> (&QSpinBox::valueChanged)

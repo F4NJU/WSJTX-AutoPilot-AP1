@@ -2,11 +2,26 @@
 ~*
 # Local WSJT-X source/build workspace
 /build/
+/build-*/
 /dist/
+/dist-*/
 /work/
 /src/
 
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.log
+*.sqlite
+*.sqlite3
+*.db
+.env
+.env.*
+
 /WSJTX-3.2.0-260818-AP1-Windows.zip
+/WSJTX-3.2.0-260818-AP1-source.zip
 
 /hamlib.patch
 /wsjtx.patch

@@ -1,84 +1,68 @@
-﻿# WSJTX-AutoPilot-AP1
+# WSJT-X AutoPilot AP1
 
-Unofficial WSJT-X Improved PLUS build with additional UDP controls for **FT8-AutoPilot**.
+WSJT-X AutoPilot AP1 est une version Windows non officielle de
+**WSJT-X Improved PLUS 3.2.0** adaptée à
+[FT8-AutoPilot](https://github.com/F4NJU/FT8-Autopilot).
 
-## Installation
+Elle ajoute quelques commandes UDP permettant à AutoPilot de changer le cycle
+TX, la fréquence et l’atténuation audio de WSJT-X. Le décodage et le déroulement
+normal des QSO restent ceux de WSJT-X.
 
-1. Open the **Releases** section of this repository.
-2. Download:
+## Installation recommandée
 
-   `WSJTX-3.2.0-260818-AP1-Windows.zip`
+1. Télécharger `WSJTX-AutoPilot-AP1-v1.0-Setup.exe` dans la section
+   **Releases**.
+2. Fermer toutes les fenêtres WSJT-X.
+3. Lancer l’installateur.
+4. Démarrer **WSJT-X AutoPilot AP1** depuis le menu Démarrer ou le raccourci du
+   Bureau.
 
-3. Extract the ZIP anywhere you want.
-4. Launch:
+L’installation utilise son propre dossier et le profil WSJT-X isolé `AP1`.
+Elle ne remplace pas une installation WSJT-X standard.
 
-   `bin\wsjtx.exe`
+Une archive portable est également disponible. Après extraction, lancer :
 
-5. In WSJT-X, open:
+```text
+bin\wsjtx.exe --rig-name=AP1
+```
 
-   `Settings -> Reporting`
+## Configuration obligatoire
 
-6. Configure the UDP server used by FT8-AutoPilot, typically:
+Dans les paramètres de WSJT-X AP1 :
 
-   - UDP Server: `127.0.0.1`
-   - UDP Port: `2237`
+1. Dans **General**, cocher **Double-click on call sets Tx enable**.
+2. Dans **Reporting**, régler le serveur UDP sur `127.0.0.1` et le port sur
+   `2237`.
+3. Toujours dans **Reporting**, cocher **Accept UDP requests**.
+4. Utiliser le même port UDP dans FT8-AutoPilot.
 
-7. Enable:
+Le numéro de révision affiché par WSJT-X doit contenir `260818-AP1`.
 
-   **Accept UDP requests**
+## Commandes AP1
 
-8. Launch FT8-AutoPilot.
+| Type | Commande | Fonction |
+| ---: | --- | --- |
+| 18 | Réservé | Ancienne commande retirée, ne pas réutiliser |
+| 19 | `SetTxPeriod` | Choisit le cycle TX First/Even ou Second/Odd |
+| 20 | `SetDialFrequency` | Change la fréquence via le fonctionnement normal de WSJT-X |
+| 21 | `SetTxAudioAttenuation` | Règle l’atténuation audio TX de 0 à -45 dB |
+| 22 | `QueryTxAudioAttenuation` | Demande l’atténuation actuelle |
+| 23 | `TxAudioAttenuationState` | Retourne l’atténuation actuelle |
 
-The WSJT-X revision should contain:
+Les commandes sont ignorées si **Accept UDP requests** n’est pas activé.
 
-`260818-AP1`
+## Source et compilation
 
-## AP1 UDP extensions
+La release contient également l’archive source complète correspondant au
+binaire. Les détails techniques et les étapes de compilation sont conservés
+dans [BUILD_AP1.md](BUILD_AP1.md) et [AUTOPILOT_PATCH.md](AUTOPILOT_PATCH.md).
 
-This build adds private UDP controls used by FT8-AutoPilot:
+## Avertissement
 
-- **Type 18 retired** — reserved and ignored; never reused
-- **SetTxPeriod** — switch First/Even or Second/Odd TX period
-- **SetDialFrequency** — change the radio dial frequency through WSJT-X
-- **SetTxAudioAttenuation** — set TX audio attenuation in 0.1 dB steps
-- **QueryTxAudioAttenuation** — request the current TX audio attenuation
+Cette version est une modification non officielle. Elle n’est publiée ni par
+l’équipe officielle WSJT-X ni par l’équipe WSJT-X Improved. L’opérateur reste
+responsable de la station et de toutes les émissions.
 
-`TxAudioAttenuationState` reports the current attenuation after a set or query.
-The accepted slider range is `0..450` (0 to -45.0 dB).
+## Licence
 
-The standard WSJT-X UDP protocol remains unchanged otherwise.
-
-## Compatibility
-
-Based on:
-
-**WSJT-X v3.2.0 260818 improved PLUS edition**
-
-AP1 protocol revision:
-
-**260818-AP1**
-
-## Source and build instructions
-
-The repository contains:
-
-- the current AP1 source patches
-- the GCC 16 / OpenMP build compatibility patch
-- `SHA256SUMS.txt` for the patches and Release source archive
-- `AUTOPILOT_PATCH.md`
-- `BUILD_AP1.md`
-
-The complete modified source is supplied as
-`WSJTX-3.2.0-260818-AP1-source.zip` in the corresponding GitHub Release
-assets. It is deliberately not stored in the Git history; verify its SHA-256
-against `SHA256SUMS.txt` before use.
-
-## Disclaimer
-
-This is an **unofficial modified build** and is not an official WSJT-X or WSJT-X Improved release.
-
-Use of FT8-AutoPilot and AP1 controls remains under the operator's responsibility.
-
-## License
-
-Distributed under the **GNU General Public License v3.0 (GPL-3.0)** in accordance with the upstream WSJT-X licensing terms.
+GPL-3.0. Voir [LICENSE](LICENSE) et [COPYING](COPYING).

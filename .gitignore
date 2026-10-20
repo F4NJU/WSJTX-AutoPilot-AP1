@@ -5,6 +5,10 @@
 /build-*/
 /dist/
 /dist-*/
+/release-build/
+/release-input/
+/release-output/
+/release-test/
 /work/
 /src/
 

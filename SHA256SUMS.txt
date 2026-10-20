@@ -2,4 +2,6 @@
 2f973e782e3a16f7c0a585564c74b2be4a20eb9492fd66433b411deba4623851  patches/wsjtx-improved-3.2.0-260818-autopilot.patch
 487e8f143c3ad5556b17989c63e8aa96e0a79f08f7b9e7cbe0cc73c9c72c7811  patches/wsjtx-improved-3.2.0-260818-build-compat-gcc16.patch
 2f973e782e3a16f7c0a585564c74b2be4a20eb9492fd66433b411deba4623851  patches/wsjtx-improved-3.2.0-260818-AP1-full.patch
-a28e1d844ab1905b7a7c78d532260ad70c263126c9d361f3194a611c388df71f  WSJTX-3.2.0-260818-AP1-source.zip
+6737b4f45773af0655cfb37f5570c9a879db7db1f21bcc1dda61a03be0a69952  WSJTX-AutoPilot-AP1-v1.0-Setup.exe
+9305fcb7e43c9bd585eda48adf1bb385679208ee004ceb7bd01b6d626f829a01  WSJTX-AutoPilot-AP1-v1.0-Portable-Windows-x64.zip
+a28e1d844ab1905b7a7c78d532260ad70c263126c9d361f3194a611c388df71f  WSJTX-AutoPilot-AP1-v1.0-source.zip
